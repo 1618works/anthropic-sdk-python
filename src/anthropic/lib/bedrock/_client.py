@@ -71,13 +71,23 @@ def _infer_region() -> str:
     """
     Infer the AWS region from the environment variables or
     from the boto3 session if available.
+
+    Resolution order:
+    1. ``AWS_REGION`` environment variable (legacy / explicit override)
+    2. ``AWS_DEFAULT_REGION`` environment variable (standard boto3/botocore variable)
+    3. boto3 Session region, honouring ``AWS_PROFILE`` when set
+    4. Hard-coded ``us-east-1`` fallback with a warning
     """
-    aws_region = os.environ.get("AWS_REGION")
+    aws_region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
     if aws_region is None:
         try:
             import boto3
 
-            session = boto3.Session()
+            # Pass profile_name explicitly so that a non-default AWS_PROFILE is
+            # respected.  boto3.Session() reads AWS_PROFILE from the environment
+            # but may not resolve the profile's region in all SDK versions.
+            profile_name = os.environ.get("AWS_PROFILE")
+            session = boto3.Session(profile_name=profile_name) if profile_name else boto3.Session()
             if session.region_name:
                 aws_region = session.region_name
         except ImportError:
